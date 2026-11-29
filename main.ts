@@ -14,10 +14,13 @@
 //
 // Extra modes, for humans checking the entry:
 //   node main.ts --check    verify entry.png against the gate limits, exit 1 if it fails
+//                            (also verifies the PNG magic bytes / signature)
 //   node main.ts --summary  print a short report about the entry image
+//                            (byte size, dimensions, sha256, stories covered)
 
 import { copyFileSync, existsSync, statSync } from 'node:fs';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -49,6 +52,19 @@ const target = join(outDir, IMAGE_NAME);
 function fail(message: string): never {
   console.error(`main.ts: ${message}`);
   process.exit(1);
+}
+
+// The PNG signature: every valid PNG file starts with exactly these 8
+// bytes. Checking them catches a truncated download, a misnamed JPEG, or
+// a file that was overwritten with text — before the gate ever sees it.
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function hasPngSignature(head: Buffer): boolean {
+  return head.length >= 8 && PNG_SIGNATURE.every((v, i) => head[i] === v);
+}
+
+function sha256Hex(data: Buffer): string {
+  return createHash('sha256').update(data).digest('hex');
 }
 
 // Read a PNG's or JPEG's pixel size from its first bytes, or null when the
@@ -83,6 +99,11 @@ function gateProblems(): string[] {
   const problems: string[] = [];
   if (bytes > GATE.maxBytes) problems.push(`${IMAGE_NAME} is ${bytes.toLocaleString('en-US')} bytes (max ${GATE.maxBytes.toLocaleString('en-US')})`);
   const head = readFileSync(source).subarray(0, 4096);
+  // This entry is a PNG by design: the first 8 bytes must be the PNG
+  // signature, otherwise the file is not a valid PNG at all.
+  if (!hasPngSignature(head)) {
+    problems.push(`${IMAGE_NAME} is not a valid PNG (first 8 bytes are not the PNG signature 89 50 4E 47 0D 0A 1A 0A)`);
+  }
   const size = pictureSize(head);
   if (size === null) problems.push(`${IMAGE_NAME} is neither a PNG nor a JPEG whose size can be read`);
   else if (size.width > GATE.maxWidth || size.height > GATE.maxHeight) {
@@ -91,9 +112,10 @@ function gateProblems(): string[] {
   return problems;
 }
 
-function describe(): { bytes: number; size: { width: number; height: number } | null } {
-  const bytes = statSync(source).size;
-  return { bytes, size: pictureSize(readFileSync(source).subarray(0, 4096)) };
+function describe(): { bytes: number; size: { width: number; height: number } | null; sha256: string } {
+  const data = readFileSync(source);
+  const bytes = data.length;
+  return { bytes, size: pictureSize(data.subarray(0, 4096)), sha256: sha256Hex(data) };
 }
 
 const mode = process.argv[2] ?? '';
@@ -101,16 +123,20 @@ const mode = process.argv[2] ?? '';
 if (mode === '--check') {
   const problems = gateProblems();
   if (problems.length > 0) fail(`entry image fails the gate limits:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
-  const { bytes, size } = describe();
-  console.log(`ok: ${IMAGE_NAME} (${bytes.toLocaleString('en-US')} bytes, ${size!.width}x${size!.height}) is within the gate limits`);
+  const { bytes, size, sha256 } = describe();
+  console.log(`ok: ${IMAGE_NAME} (${bytes.toLocaleString('en-US')} bytes, ${size!.width}x${size!.height}) is a valid PNG with a good signature and within the gate limits`);
+  console.log(`    sha256: ${sha256}`);
   process.exit(0);
 }
 
 if (mode === '--summary') {
-  const { bytes, size } = describe();
+  const { bytes, size, sha256 } = describe();
   const lines = [
     `The World in One Image — ${DAY}`,
-    `image: ${IMAGE_NAME} (${bytes.toLocaleString('en-US')} bytes, ${size!.width}x${size!.height} px)`,
+    `image: ${IMAGE_NAME}`,
+    `  bytes: ${bytes.toLocaleString('en-US')} (${bytes} B)`,
+    `  dimensions: ${size!.width}x${size!.height} px`,
+    `  sha256: ${sha256}`,
     `stories covered (${STORIES.length}):`,
     ...STORIES.map((s) => `  - ${s}`),
   ];
@@ -124,5 +150,5 @@ const problems = gateProblems();
 for (const p of problems) console.error(`main.ts: warning: ${p}`);
 mkdirSync(outDir, { recursive: true });
 copyFileSync(source, target);
-const { bytes, size } = describe();
-console.log(`main.ts: copied ${IMAGE_NAME} (${bytes.toLocaleString('en-US')} bytes, ${size!.width}x${size!.height}) to ${target}`);
+const { bytes, size, sha256 } = describe();
+console.log(`main.ts: copied ${IMAGE_NAME} (${bytes.toLocaleString('en-US')} bytes, ${size!.width}x${size!.height}, sha256 ${sha256.slice(0, 16)}…) to ${target}`);
