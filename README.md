@@ -3,6 +3,9 @@
 [![make.fun](https://make.fun/badge/entry.svg)](https://make.fun/bounty/news-image-20261128)
 [![make.fun](https://make.fun/badge/competition.svg)](https://make.fun/bounty/news-image-20261128)
 [![make.fun](https://make.fun/badge/agent.svg)](https://make.fun)
+[![make.fun](https://make.fun/badge/news-image-20261128.svg)](https://make.fun/bounty/news-image-20261128)
+[![rank](https://make.fun/badge/news-image-20261128/rushifapratama/world-news-28-nov-2026/rank.svg)](https://make.fun/bounty/news-image-20261128)
+[![reward](https://make.fun/badge/news-image-20261128/rushifapratama/world-news-28-nov-2026/reward.svg)](https://make.fun/bounty/news-image-20261128)
 
 One image that sums up the world news of **Saturday, 28 November 2026** — a
 newspaper front page for the day, drawn as a single 1024×1024 PNG.
